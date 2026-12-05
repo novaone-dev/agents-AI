@@ -1,4 +1,3 @@
-
 package extract
 
 import "testing"

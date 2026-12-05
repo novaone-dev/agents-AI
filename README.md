@@ -1,59 +1,42 @@
-# AgentEye V1
-
-A deliberately small web extraction API. One endpoint, one job: turn accessible HTML pages into clean, structured JSON.
-
-## Product promise
-
-**Pay only for usable extraction results.** In this V1, `charged: true` means the response qualifies as billable. It does not collect money. Real payment collection and credit accounting must be connected before charging customers.
-
-## Important limits
-
-No service can reliably extract every website. This version does not defeat CAPTCHAs, logins, paywalls, bot challenges, or access controls. It uses direct HTTP only; JavaScript-heavy pages may return `js_required` or `insufficient_content`. Do not use it to bypass a site's access restrictions. A browser-rendering adapter can be added later for permitted pages.
-
-## Run locally
-
-1. Install Go 1.22 or newer.
-2. Copy `.env.example` to `.env` and set a long random `AGENTEYE_API_KEY`.
-3. Export the variables in your shell (Go does not automatically load `.env`).
-4. Run:
-
-```sh
-go mod tidy
-go test ./...
+AgentEye V1 — private beta
+AgentEye is a small HTTP API that fetches supported public HTML/XHTML pages and returns cleaned text and basic structure as JSON. It applies simple quality checks and provides explicit failure reasons.
+Run locally
+$env:AGENTEYE_API_KEY = "replace-with-a-long-random-secret"
+$env:PORT = "8080"
 go run ./cmd/agenteye
-```
+Open http://localhost:8080/, http://localhost:8080/docs, or http://localhost:8080/openapi.json.
+Environment variables
+Variable	Default	Behavior
+AGENTEYE_API_KEY	required	Single accepted API key.
+AGENTEYE_API_KEYS	unset	Optional comma-, semicolon-, or newline-separated list of manually issued beta keys. Takes precedence over AGENTEYE_API_KEY.
+PORT	8080	HTTP listen port.
+HTTP_TIMEOUT_SECONDS	3	Per-fetch HTTP timeout, capped at 5 seconds.
+MAX_BODY_BYTES	5242880	Maximum fetched response body; defaults to 5 MiB and is configurable from 64 KiB to 10 MiB.
+MAX_CONCURRENT_EXTRACTIONS	8	Per-process in-flight cap; capped at 64. Saturation returns HTTP 503 service_busy.
+API
+POST /v1/extract
 
-## Request
-
-```sh
-curl -X POST http://localhost:8080/v1/extract \
-  -H 'Content-Type: application/json' \
-  -H 'X-API-Key: YOUR_SECRET_KEY' \
-  -d '{"url":"https://example.com"}'
-```
-
-## Response
-
-A successful response has `success: true`, `charged: true`, and `data.quality.usable: true`. An unsuccessful response always has `charged: false` and a stable `reason`.
-
-`charged` is a billability flag only in V1. There is no payment provider, customer balance, persistent quota, or subscription system yet. Never describe this as a completed payment.
-
-## Endpoints
-
-- `GET /health` — health check
-- `POST /v1/extract` — extract one URL
-
-## V1 safety and operating limits
-
-- HTTP and HTTPS only
-- Rejects non-public destination IPs
-- Revalidates and pins the resolved destination IP at connection time
-- Rechecks every redirect destination at connection time
-- Maximum response body: 5 MiB by default
-- Request timeout: 12 seconds by default
-- Maximum returned text: 12,000 Unicode characters
-- No browser, proxy pool, CAPTCHA solving, login automation, or paywall bypass
-
-## Before production
-
-Add automated tests for SSRF and redirect cases, persistent usage accounting, request logging with sensitive data minimised, metrics, TLS termination, deployment health checks, and a real billing provider. Have the SSRF implementation independently security-reviewed before exposing it publicly.
+Headers:
+X-API-Key: your-key
+Content-Type: application/json
+Body:
+{"url":"https://example.com"}
+The response contract and supported error codes are documented at /docs; the machine-readable OpenAPI 3.1 document is at /openapi.json.
+Important product status
+- billable:true means the current extraction passed the quality gate. It is not a payment confirmation.
+- charged is always false and billing_status is not_configured. No payment provider, subscription, or card charging is implemented.
+- There is no customer database, self-service account or API-key portal, per-customer monthly quota, requests-per-minute limit, durable usage ledger, or uptime SLA.
+- The concurrency cap is in-memory per instance. It is overload protection, not a billing quota, and resets on process restart.
+- API keys are provisioned manually using environment secrets. There is no individual key revocation API; rotate keys by changing secrets and redeploying.
+- Extracted page content is processed in memory and returned; the application has no content database or persistent request-history store. Application logs omit target URLs and API keys. Hosting-provider logs remain subject to that provider’s policies.
+Supported scope and limitations
+- Only public HTTP/HTTPS URLs returning HTML or XHTML are supported.
+- JavaScript is not executed. No headless browser, login, cookies, session management, CAPTCHA solving, paywall bypass, or anti-bot bypass is provided.
+- Private, loopback, link-local, multicast, and listed special-use destination IPs are blocked, including redirect destinations.
+- Maximum 5 redirects, 16 KiB request body, 6-second overall extraction context deadline, 12,000 output text characters, 15 headings, and 25 links.
+- The quality gate requires at least 80 text characters and 15 words. The navigation-only heuristic is applied to shorter text pages.
+- Some public websites can still reject automated requests or return content that does not pass the quality gate. No universal extraction guarantee is made.
+Test
+go test -count=1 ./...
+go vet ./...
+go build ./...
